@@ -48,8 +48,10 @@ bool usesBigTanh(const std::vector<activ_func_type>& activations) {
     return std::find(activations.begin(), activations.end(), activ_func_type::BIGTANH) != activations.end();
 }
 
-/// Last physical target observed before each forecast origin, in original units.
+/// Last available target for a fixed-origin persistence baseline, in original units.
 /// anchorShift is -minOff for makeMats and timeSteps for LSTM window builders.
+/// baselineOffset is normally -1; it may be the latest available target input
+/// lag (e.g. -3 for input_numbers = -10:-3). Empty target inputs fall back to -1.
 std::pair<Eigen::VectorXd, Eigen::VectorXd> makePersistenceBaselineVectors(
     Data& data,
     const std::vector<int>& patternIndices,
@@ -57,7 +59,8 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> makePersistenceBaselineVectors(
     int calibrationPatternCount,
     int anchorShift,
     const VarScaler* outputScaler = nullptr,
-    bool inverseWithGlobalTransform = false)
+    bool inverseWithGlobalTransform = false,
+    int baselineOffset = -1)
 {
     const Eigen::MatrixXd raw = data.numericData();
     if (raw.cols() == 0)
@@ -76,8 +79,9 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> makePersistenceBaselineVectors(
             if (patternPosition >= patternIndices.size())
                 throw std::out_of_range("Persistence pattern index exceeds the pattern index buffer");
             const int origin = patternIndices[patternPosition] + anchorShift;
-            values(static_cast<int>(i)) = (origin > 0 && origin <= raw.rows())
-                ? raw(origin - 1, raw.cols() - 1)
+            const int baselineRow = origin + baselineOffset;
+            values(static_cast<int>(i)) = (baselineRow >= 0 && baselineRow < raw.rows())
+                ? raw(baselineRow, raw.cols() - 1)
                 : nan;
         }
 
@@ -608,9 +612,15 @@ void JKMNet::ensembleRunMlpVector(){
     for (const auto& offsets : cfg_.input_numbers) {
         for (int offset : offsets) minOffset = std::min(minOffset, offset);
     }
+    int persistenceOffset = -1;
+    if (!cfg_.input_numbers.empty()) {
+        for (int offset : cfg_.input_numbers.back()) {
+            if (offset < 0) persistenceOffset = std::max(persistenceOffset, offset);
+        }
+    }
     auto [Y_persist_calib, Y_persist_valid] = makePersistenceBaselineVectors(
         data_, pat_indices, calIdxForUnshuffle, static_cast<int>(Y_train.rows()),
-        -minOffset);
+        -minOffset, nullptr, false, persistenceOffset);
 
     // Context for epoch metrics: metrics in original units, calibration side in
     // chronological (unshuffled) order so order-sensitive metrics (PI) get a

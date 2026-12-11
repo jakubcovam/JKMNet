@@ -151,7 +151,11 @@ pattern's forecast origin and holds it constant across the complete forecast
 horizon. It therefore evaluates a true fixed-origin multi-step prediction without
 using future observations as baseline inputs. Both are available in final metric
 files and `*_epochs` files; calibration baselines follow the same chronological
-unshuffling as calibration predictions.
+unshuffling as calibration predictions. For MLP models, the baseline comes from
+the latest negative target-input offset (for example `-3` in `-10:-3`), or from
+raw target offset `-1` if the target-input slot is empty. Samples with an invalid
+baseline, observation, or prediction are skipped individually rather than turning
+the entire `PI_fixed` value into NaN.
 
 ---
 

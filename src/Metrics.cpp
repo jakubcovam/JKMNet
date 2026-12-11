@@ -97,7 +97,28 @@ double Metrics::pi_fixed(const Eigen::VectorXd& y_true,
     if (lastKnownBeforeOrigin.size() != y_true.size())
         throw std::invalid_argument("Metrics::pi_fixed: baseline size does not match observations");
 
-    return 1.0 - (mse(y_true, y_pred) / mse(y_true, lastKnownBeforeOrigin));
+    double modelSquaredError = 0.0;
+    double persistenceSquaredError = 0.0;
+    size_t validSamples = 0;
+    for (int i = 0; i < y_true.size(); ++i) {
+        if (!std::isfinite(y_true(i)) || !std::isfinite(y_pred(i)) ||
+            !std::isfinite(lastKnownBeforeOrigin(i))) {
+            continue;
+        }
+        const double modelError = y_true(i) - y_pred(i);
+        const double persistenceError = y_true(i) - lastKnownBeforeOrigin(i);
+        modelSquaredError += modelError * modelError;
+        persistenceSquaredError += persistenceError * persistenceError;
+        ++validSamples;
+    }
+    if (validSamples == 0) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+
+    const double sampleCount = static_cast<double>(validSamples);
+    const double modelMse = modelSquaredError / sampleCount;
+    const double persistenceMse = persistenceSquaredError / sampleCount;
+    return 1.0 - (modelMse / persistenceMse);
 }
 
 /// Nash–Sutcliffe efficiency between two vectors.

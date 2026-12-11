@@ -95,6 +95,10 @@ class Metrics {
          *
          * @param lastKnownBeforeOrigin One baseline value per sample, in the
          *        same original units and row order as y_true/y_pred.
+         *        MLP workflows use the latest negative target-input offset,
+         *        falling back to -1 if the target input slot is empty.
+         *        Samples with non-finite truth, prediction or baseline are skipped;
+         *        NaN is returned only when no valid samples remain.
          */
         static double pi_fixed(const Eigen::VectorXd& y_true,
                                const Eigen::VectorXd& y_pred,
